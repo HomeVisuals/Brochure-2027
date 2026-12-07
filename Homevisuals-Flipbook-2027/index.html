@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Homevisuals | Brochure 2027</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100svh; background: #f9f7f3; color: #25233c; font: 16px system-ui, sans-serif; display: flex; flex-direction: column; }
+    main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 20px; padding: 18px; width: 100%; }
+    h1 { font-size: 15px; font-weight: 650; margin: 0; text-align: center; }
+    #book { display: flex; justify-content: center; perspective: 1800px; touch-action: pan-y pinch-zoom; min-width: 0; }
+    .sheet { display: block; width: min(100%, 82svh, 1100px); height: auto; aspect-ratio: 1.4142; object-fit: contain; background: white; box-shadow: 0 6px 24px #211d3719; }
+    .spread .sheet { width: min(50%, 82svh, 850px); }
+    .spread .sheet:first-child { border-right: 1px solid #25233c22; }
+    .spread .sheet:last-child { border-left: 1px solid #25233c22; }
+    nav { display: flex; justify-content: center; align-items: center; gap: 12px; }
+    button { font: inherit; color: white; background: #343051; min-width: 44px; min-height: 44px; padding: 7px 14px; border: 0; border-radius: 999px; cursor: pointer; }
+    button:disabled { opacity: .35; cursor: default; }
+    #counter { font-variant-numeric: tabular-nums; min-width: 7ch; text-align: center; }
+    footer { display: flex; justify-content: center; padding-bottom: 20px; font-size: 14px; }
+    a { color: inherit; text-underline-offset: 3px; }
+    :focus-visible { outline: 2px solid #5d5290; outline-offset: 4px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Homevisuals Brochure 2027</h1>
+    <div id="book"><img class="sheet" src="pagina-01.webp" alt="Voorkant van de brochure"></div>
+    <nav aria-label="Bladeren">
+      <button id="previous" type="button" aria-label="Vorige pagina" disabled>←</button>
+      <span id="counter" role="status">1 / 44</span>
+      <button id="next" type="button" aria-label="Volgende pagina">→</button>
+    </nav>
+  </main>
+  <footer><a href="Homevisuals-Brochure-2027.pdf" download>Download de brochure als PDF</a></footer>
+  <script>
+    const pageCount = 44;
+    const wide = matchMedia('(min-width: 760px)');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const book = document.querySelector('#book');
+    const previous = document.querySelector('#previous');
+    const next = document.querySelector('#next');
+    const counter = document.querySelector('#counter');
+    const pageUrl = (page) => 'pagina-' + String(page).padStart(2, '0') + '.webp';
+
+    let currentPage = 1;
+    let visiblePages = [1];
+    let animation;
+    let touchStart;
+
+    function pagesFor(page) {
+      if (!wide.matches || page === 1 || page === pageCount) return [page];
+      const left = page - page % 2;
+      return [left, left + 1];
+    }
+
+    function makeSheet(page) {
+      const sheet = new Image();
+      sheet.className = 'sheet';
+      sheet.src = pageUrl(page);
+      sheet.alt = page === 1 ? 'Voorkant van de brochure' :
+        page === pageCount ? 'Achterkant van de brochure' : 'Brochurepagina ' + page;
+      return sheet;
+    }
+
+    function show(page) {
+      currentPage = page;
+      visiblePages = pagesFor(page);
+      book.classList.toggle('spread', visiblePages.length === 2);
+      book.replaceChildren(...visiblePages.map(makeSheet));
+      const first = visiblePages[0];
+      const last = visiblePages.at(-1);
+      counter.textContent = (first === last ? first : first + '–' + last) + ' / ' + pageCount;
+      previous.disabled = first === 1;
+      next.disabled = last === pageCount;
+
+      const neighbors = [first - 1, last + 1].filter((number) => number >= 1 && number <= pageCount);
+      for (const number of new Set(neighbors.flatMap(pagesFor))) {
+        const preload = new Image();
+        preload.src = pageUrl(number);
+      }
+    }
+
+    async function turn(direction) {
+      if (animation) return;
+      const target = direction > 0 ? visiblePages.at(-1) + 1 : visiblePages[0] - 1;
+      if (target < 1 || target > pageCount) return;
+      if (reducedMotion.matches || typeof book.animate !== 'function') {
+        show(target);
+        return;
+      }
+
+      const outgoing = direction > 0 ? book.lastElementChild : book.firstElementChild;
+      const origin = visiblePages.length === 2
+        ? (direction > 0 ? 'left center' : 'right center') : 'center';
+      const angle = direction * -82;
+      const turning = outgoing.animate([
+        { transform: 'rotateY(0deg)', opacity: 1, transformOrigin: origin },
+        { transform: 'rotateY(' + angle + 'deg)', opacity: .25, transformOrigin: origin }
+      ], { duration: 230, easing: 'ease-in', fill: 'forwards' });
+      animation = turning;
+      try {
+        await turning.finished;
+        show(target);
+        turning.cancel();
+        const incoming = direction > 0 ? book.firstElementChild : book.lastElementChild;
+        animation = incoming.animate([
+          { transform: 'rotateY(' + (-angle) + 'deg)', opacity: .25, transformOrigin: visiblePages.length === 2 ? (direction > 0 ? 'right center' : 'left center') : 'center' },
+          { transform: 'rotateY(0deg)', opacity: 1 }
+        ], { duration: 230, easing: 'ease-out' });
+        await animation.finished;
+      } catch (error) {
+        if (error.name !== 'AbortError') throw error;
+      } finally {
+        animation = undefined;
+      }
+    }
+
+    previous.addEventListener('click', () => turn(-1));
+    next.addEventListener('click', () => turn(1));
+    wide.addEventListener('change', () => {
+      animation?.cancel();
+      show(currentPage);
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key === 'ArrowLeft') turn(-1);
+      if (event.key === 'ArrowRight') turn(1);
+    });
+    book.addEventListener('touchstart', (event) => {
+      touchStart = event.touches.length === 1 ? event.touches[0] : undefined;
+    }, { passive: true });
+    book.addEventListener('touchcancel', () => { touchStart = undefined; }, { passive: true });
+    book.addEventListener('touchend', (event) => {
+      if (!touchStart) return;
+      const end = event.changedTouches[0];
+      const horizontal = end.clientX - touchStart.clientX;
+      const vertical = end.clientY - touchStart.clientY;
+      touchStart = undefined;
+      if (Math.abs(horizontal) > 40 && Math.abs(horizontal) > Math.abs(vertical) * 1.5) {
+        turn(horizontal < 0 ? 1 : -1);
+      }
+    }, { passive: true });
+
+    show(1);
+  </script>
+</body>
+</html>
