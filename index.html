@@ -33,7 +33,10 @@
     .book.compact, .book.zoomed { width: var(--book-width); }
     .book.compact:not(.zoomed) { width: var(--page-width); }
     .book.turning .pages { visibility: hidden; }
-    canvas { inset: -28px 0 auto; height: calc(100% + 56px); pointer-events: none; }
+    .book.corner-ready { cursor: grab; }
+    .book.dragging { cursor: grabbing; }
+    .pages.spread::before { content: ''; position: absolute; inset: 100% 3px auto; height: 4px; background: repeating-linear-gradient(#c0b9ad 0 1px, #eee8dd 1px 2px); border-radius: 0 0 3px 3px; z-index: -1; }
+    canvas { inset: calc(-1 * var(--fold-bleed)) 0 auto; height: calc(100% + 2 * var(--fold-bleed)); pointer-events: none; }
     .tool, .side { display: grid; place-items: center; border: 0; color: #f4f2ee; background: transparent; padding: 0; width: 40px; height: 40px; border-radius: 8px; }
     .tool:hover:not(:disabled), .side:hover:not(:disabled) { background: #ffffff18; }
     .side { position: absolute; top: 50%; translate: 0 -50%; border: 1px solid #ffffff27; background: #16171d85; width: 42px; height: 48px; }
@@ -113,7 +116,6 @@
   </dialog>
   <script>
     const pageCount = 44;
-    const canvasBleed = 28;
     const compact = matchMedia('(max-width: 699px)');
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     const viewport = document.querySelector('.viewport');
@@ -144,6 +146,7 @@
     let pageWidth = 0;
     let pageHeight = 0;
     let canvasWidth = 0;
+    let canvasBleed = 0;
     let turn;
     let pointer;
 
@@ -172,6 +175,8 @@
       pageWidth = Math.max(1, Math.floor(fittedWidth * (magnified ? 1.8 : 1)));
       pageHeight = pageWidth / Math.SQRT2;
       canvasWidth = pageWidth * columns;
+      canvasBleed = Math.min(140, Math.ceil(pageHeight * .26));
+      book.style.setProperty('--fold-bleed', canvasBleed + 'px');
       book.classList.toggle('compact', narrow);
       book.classList.toggle('zoomed', magnified);
       book.style.setProperty('--page-width', pageWidth + 'px');
@@ -216,13 +221,62 @@
       if (image.naturalWidth) context.drawImage(image, x, 0, pageWidth, pageHeight);
     }
 
+    function clipPolygon(polygon, distance, keepPositive) {
+      const result = [];
+      for (let i = 0; i < polygon.length; i++) {
+        const a = polygon[i];
+        const b = polygon[(i + 1) % polygon.length];
+        const da = distance(a);
+        const db = distance(b);
+        const inside = (value) => keepPositive ? value >= 0 : value <= 0;
+        if (inside(da)) result.push(a);
+        if (inside(da) !== inside(db)) {
+          const t = da / (da - db);
+          result.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+      }
+      return result;
+    }
+
+    function polygonPath(points) {
+      context.beginPath();
+      context.moveTo(...points[0]);
+      for (const point of points.slice(1)) context.lineTo(...point);
+      context.closePath();
+    }
+
+    function drawTexture(number, mirror) {
+      context.fillStyle = '#f6f1e7';
+      context.fillRect(0, 0, pageWidth, pageHeight);
+      const image = imageFor(number);
+      if (!image.naturalWidth) return;
+      if (mirror) {
+        context.translate(pageWidth, 0);
+        context.scale(-1, 1);
+      }
+      context.drawImage(image, 0, 0, pageWidth, pageHeight);
+    }
+
     function drawTurn(model, progress) {
-      const { direction, from, to } = model;
+      const { direction, from, to, top } = model;
       const forward = direction > 0;
       const narrow = compact.matches;
       const initialSpine = from.length === 2 ? pageWidth : pageWidth * (forward ? .5 : 1.5);
       const finalSpine = to.length === 2 ? pageWidth : pageWidth * (forward ? 1.5 : .5);
       const hinge = narrow ? (forward ? 0 : pageWidth) : initialSpine + (finalSpine - initialSpine) * progress;
+      const paper = [[0, 0], [pageWidth, 0], [pageWidth, pageHeight], [0, pageHeight]];
+      const cornerY = top ? 0 : pageHeight;
+      const dx = Math.max(.01, 2 * progress * pageWidth);
+      const dy = model.lift;
+      const length = Math.hypot(dx, dy);
+      const nx = dx / length;
+      const ny = dy / length;
+      const centerX = pageWidth - dx / 2;
+      const centerY = cornerY - dy / 2;
+      const distance = ([x, y]) => (x - centerX) * nx + (y - centerY) * ny;
+      const front = clipPolygon(paper, distance, false);
+      const fold = clipPolygon(paper, distance, true);
+      const shadowWidth = Math.min(42, 8 + length * .15);
 
       context.clearRect(0, -canvasBleed, canvasWidth, pageHeight + 2 * canvasBleed);
       if (narrow) {
@@ -234,45 +288,68 @@
         if (right.length === 2) drawPage(right[1], hinge);
       }
 
-      // Project a curved paper surface one narrow strip at a time.
-      const segments = 48;
-      const bend = Math.sin(Math.PI * progress) * .85;
-      const angle = progress * Math.PI;
-      const segmentLength = pageWidth / segments;
-      const front = imageFor(forward ? from.at(-1) : from[0]);
-      const back = imageFor(forward ? to[0] : to.at(-1));
-      let x = 0;
-      let depth = 0;
-      const project = () => {
-        const scale = 1 + depth / (pageWidth * 6);
-        return { position: hinge + direction * x * scale, height: pageHeight * scale };
-      };
-      for (let strip = 0; strip < segments; strip++) {
-        const position = (strip + .5) / segments;
-        const slope = angle + bend * (position - .42);
-        const start = project();
-        x += Math.cos(slope) * segmentLength;
-        depth += Math.sin(slope) * segmentLength;
-        const end = project();
-        const isFront = Math.cos(slope) >= 0;
-        const texture = isFront ? front : back;
-        const mirrored = isFront ? !forward : forward;
-        const sourceStrip = mirrored ? segments - 1 - strip : strip;
-        const left = Math.min(start.position, end.position);
-        const width = Math.abs(start.position - end.position) + .65;
-        const height = (start.height + end.height) / 2;
-        const y = (pageHeight - height) / 2;
-        if (texture.naturalWidth) {
-          const sourceWidth = texture.naturalWidth / segments;
-          context.drawImage(texture, sourceStrip * sourceWidth, 0, sourceWidth, texture.naturalHeight, left, y, width, height);
-        } else {
-          context.fillStyle = '#ede9e0';
-          context.fillRect(left, y, width, height);
-        }
-        const shade = Math.sin(Math.PI * progress) * (.08 + .32 * Math.abs(Math.sin(slope)));
-        context.fillStyle = 'rgba(24,22,32,' + shade + ')';
-        context.fillRect(left, y, width, height);
+      context.save();
+      context.translate(hinge, 0);
+      context.scale(direction, 1);
+      if (fold.length >= 3 && (narrow || (forward ? to : from).length === 2)) {
+        context.save();
+        polygonPath(fold);
+        context.clip();
+        const shadow = context.createLinearGradient(centerX, centerY,
+          centerX + nx * shadowWidth, centerY + ny * shadowWidth);
+        shadow.addColorStop(0, '#28212b65');
+        shadow.addColorStop(1, '#28212b00');
+        context.fillStyle = shadow;
+        context.fillRect(0, 0, pageWidth, pageHeight);
+        context.restore();
       }
+
+      if (front.length >= 3) {
+        context.save();
+        polygonPath(front);
+        context.clip();
+        context.save();
+        drawTexture(forward ? from.at(-1) : from[0], !forward);
+        context.restore();
+        if (fold.length >= 3) {
+          const crease = context.createLinearGradient(centerX, centerY,
+            centerX - nx * shadowWidth, centerY - ny * shadowWidth);
+          crease.addColorStop(0, '#24202b46');
+          crease.addColorStop(.26, '#fffaf021');
+          crease.addColorStop(1, '#fffaf000');
+          context.fillStyle = crease;
+          context.fillRect(0, 0, pageWidth, pageHeight);
+        }
+        context.restore();
+      }
+
+      if (fold.length >= 3) {
+        context.save();
+        const offset = 2 * (nx * centerX + ny * centerY);
+        // Reflect the exposed portion of the sheet across its diagonal crease.
+        context.transform(1 - 2 * nx * nx, -2 * nx * ny, -2 * nx * ny, 1 - 2 * ny * ny,
+          offset * nx, offset * ny);
+        polygonPath(fold);
+        context.shadowBlur = Math.min(19, shadowWidth * .6);
+        context.shadowColor = '#1a162c72';
+        context.fillStyle = '#f6f1e7';
+        context.fill();
+        context.shadowBlur = 0;
+        context.clip();
+        context.save();
+        drawTexture(forward ? to[0] : to.at(-1), forward);
+        context.restore();
+        const curl = context.createLinearGradient(centerX, centerY,
+          centerX + nx * shadowWidth * 1.6, centerY + ny * shadowWidth * 1.6);
+        curl.addColorStop(0, '#211e2c76');
+        curl.addColorStop(.21, '#e3d9cd22');
+        curl.addColorStop(.48, '#fffaf06f');
+        curl.addColorStop(1, '#fffaf000');
+        context.fillStyle = curl;
+        context.fillRect(0, 0, pageWidth, pageHeight);
+        context.restore();
+      }
+      context.restore();
     }
 
     function finishTurn(model, commit) {
@@ -280,18 +357,18 @@
       cancelAnimationFrame(model.frame);
       if (commit) show(model.target);
       canvas.hidden = true;
-      book.classList.remove('turning');
+      book.classList.remove('turning', 'corner-ready', 'dragging');
       turn = undefined;
     }
 
-    function startTurn(direction) {
+    function startTurn(direction, top, mode) {
       const target = targetFor(direction);
       if (turn || target < 1 || target > pageCount) return;
       if (!context || reducedMotion.matches || magnified) {
-        show(target);
+        if (mode === 'step') show(target);
         return;
       }
-      turn = { direction, from: visiblePages, to: pagesFor(target), target, progress: 0 };
+      turn = { direction, top, mode, from: visiblePages, to: pagesFor(target), target, progress: 0, lift: 0 };
       canvas.hidden = false;
       book.classList.add('turning');
       drawTurn(turn, 0);
@@ -299,16 +376,21 @@
     }
 
     function animateTurn(model, commit) {
+      cancelAnimationFrame(model.frame);
       const start = model.progress;
+      const startLift = model.lift;
       const end = commit ? 1 : 0;
-      const duration = Math.max(140, 540 * Math.abs(end - start));
+      const duration = Math.max(180, 640 * Math.abs(end - start));
       const origin = performance.now();
+      model.mode = 'animated';
 
       function frame(now) {
         if (turn !== model) return;
         const elapsed = Math.min(1, (now - origin) / duration);
         const ease = elapsed * elapsed * (3 - 2 * elapsed);
         model.progress = start + (end - start) * ease;
+        const sign = model.top ? -1 : 1;
+        model.lift = startLift * (1 - ease) + (commit ? sign * pageHeight * .42 * Math.sin(Math.PI * ease) : 0);
         if (elapsed < 1) {
           drawTurn(model, model.progress);
           model.frame = requestAnimationFrame(frame);
@@ -320,35 +402,88 @@
     }
 
     function step(direction) {
-      const model = startTurn(direction);
+      if (turn?.mode === 'hover') finishTurn(turn, false);
+      const model = startTurn(direction, false, 'step');
       if (model) animateTurn(model, true);
     }
 
+    function cornerAt(event) {
+      const bounds = book.getBoundingClientRect();
+      const x = event.clientX - bounds.left;
+      const y = event.clientY - bounds.top;
+      const inset = !compact.matches && visiblePages.length === 1 ? pageWidth / 2 : 0;
+      const horizontalZone = Math.min(75, pageWidth * .19);
+      const verticalZone = Math.min(75, pageHeight * .22);
+      if (y < 0 || y > pageHeight || x < inset || x > canvasWidth - inset) return;
+      const top = y < verticalZone;
+      if (!top && y < pageHeight - verticalZone) return;
+      let direction;
+      if (x < inset + horizontalZone) direction = -1;
+      else if (x > canvasWidth - inset - horizontalZone) direction = 1;
+      const target = targetFor(direction);
+      if (direction && target >= 1 && target <= pageCount) return { direction, top };
+    }
+
     function pointerDown(event) {
-      if (turn || magnified || !event.isPrimary || event.button !== 0) return;
-      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      if (magnified || !event.isPrimary || event.button !== 0 || (turn && turn.mode !== 'hover')) return;
+      const corner = cornerAt(event);
+      if (turn?.mode === 'hover') finishTurn(turn, false);
+      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, corner };
       book.setPointerCapture(event.pointerId);
+      if (corner) {
+        pointer.direction = corner.direction;
+        pointer.model = startTurn(corner.direction, corner.top, 'drag');
+      }
     }
 
     function pointerMove(event) {
-      if (pointer?.id !== event.pointerId) return;
+      if (!pointer) {
+        if (magnified || reducedMotion.matches || event.pointerType !== 'mouse') return;
+        const corner = cornerAt(event);
+        if (turn?.mode === 'hover' && (!corner || corner.direction !== turn.direction || corner.top !== turn.top)) {
+          finishTurn(turn, false);
+        }
+        if (!turn && corner) {
+          const model = startTurn(corner.direction, corner.top, 'hover');
+          if (model) {
+            book.classList.add('corner-ready');
+            model.progress = .065;
+            model.lift = (corner.top ? -1 : 1) * pageHeight * .10;
+            drawTurn(model, model.progress);
+          }
+        }
+        return;
+      }
+      if (pointer.id !== event.pointerId) return;
       const x = event.clientX - pointer.x;
       const y = event.clientY - pointer.y;
-      if (!pointer.direction && Math.abs(x) > 10 && Math.abs(x) > Math.abs(y) * 1.35) {
+      if (!pointer.direction && Math.abs(x) > 10 && Math.abs(x) > Math.abs(y) * 1.15) {
         pointer.direction = x < 0 ? 1 : -1;
-        if (context && !reducedMotion.matches) pointer.model = startTurn(pointer.direction);
+        const top = pointer.y < book.getBoundingClientRect().top + pageHeight / 2;
+        pointer.model = startTurn(pointer.direction, top, 'drag');
       }
       if (!pointer.model || pointer.model !== turn) return;
-      pointer.model.progress = Math.max(0, Math.min(.98, -x * pointer.direction / pageWidth));
+      const inward = Math.max(0, -x * pointer.direction);
+      const verticalLift = Math.max(0, pointer.model.top ? y : -y);
+      const dragDistance = inward + verticalLift * .32;
+      book.classList.add('dragging');
+      pointer.model.progress = Math.min(.98, dragDistance / (2 * pageWidth));
+      pointer.model.lift = (pointer.model.top ? -1 : 1) *
+        Math.min(pageHeight * .7, verticalLift + Math.min(inward * .24, pageHeight * .21));
       drawTurn(pointer.model, pointer.model.progress);
     }
 
     function releasePointer(event) {
       if (pointer?.id !== event.pointerId) return;
-      const { model, direction, x } = pointer;
+      const { model, direction, x, y, corner } = pointer;
       pointer = undefined;
+      const inward = -(event.clientX - x) * direction;
+      const vertical = corner?.top ? event.clientY - y : y - event.clientY;
+      const click = corner && Math.hypot(event.clientX - x, event.clientY - y) < 10;
+      const threshold = event.pointerType === 'touch' ? 42 : Math.min(92, pageWidth * .3);
       const commit = event.type === 'pointerup' && direction &&
-        Math.abs(event.clientX - x) >= Math.min(72, pageWidth * .25);
+        (click || inward >= threshold || (corner && inward + Math.max(0, vertical) * .55 >= threshold));
+      book.classList.remove('dragging');
       if (model) animateTurn(model, Boolean(commit));
       else if (commit) step(direction);
     }
@@ -389,6 +524,9 @@
     book.addEventListener('pointermove', pointerMove);
     book.addEventListener('pointerup', releasePointer);
     book.addEventListener('pointercancel', releasePointer);
+    book.addEventListener('pointerleave', () => {
+      if (turn?.mode === 'hover') finishTurn(turn, false);
+    });
     overview.addEventListener('click', openOverview);
     thumbnails.addEventListener('click', (event) => {
       const thumbnail = event.target.closest('.thumbnail');
