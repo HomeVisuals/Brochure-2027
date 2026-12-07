@@ -81,12 +81,12 @@
   </svg>
   <header>
     <h1>Homevisuals <span>Brochure 2027</span></h1>
-    <a class="pdf" href="Homevisuals-Brochure-2027.pdf" download aria-label="Download de brochure als PDF"><svg aria-hidden="true"><use href="#download"/></svg>PDF</a>
+    <a class="pdf" href="Homevisuals-Flipbook-2027/Homevisuals-Brochure-2027.pdf" download aria-label="Download de brochure als PDF"><svg aria-hidden="true"><use href="#download"/></svg>PDF</a>
   </header>
   <main>
     <div class="viewport">
       <div class="book">
-        <div class="pages"><img class="sheet" src="pagina-01.webp" alt="Voorkant van de brochure"></div>
+        <div class="pages"></div>
         <canvas aria-hidden="true" hidden></canvas>
       </div>
     </div>
@@ -130,7 +130,13 @@
     const zoom = document.querySelector('#zoom');
     const fullscreen = document.querySelector('#fullscreen');
     const images = new Map();
-    const pageUrl = (page) => 'pagina-' + String(page).padStart(2, '0') + '.webp';
+    const brochureFolder = 'Homevisuals-Flipbook-2027/';
+    const currentFolder = new URL('.', location.href);
+    const assetFolder = currentFolder.protocol === 'file:' || currentFolder.pathname.endsWith('/' + brochureFolder)
+      ? currentFolder
+      : new URL(brochureFolder, currentFolder);
+    const pageUrl = (page) => new URL('pagina-' + String(page).padStart(2, '0') + '.webp', assetFolder).href;
+    document.querySelector('.pdf').href = new URL('Homevisuals-Brochure-2027.pdf', assetFolder).href;
 
     let currentPage = 1;
     let visiblePages = [1];
