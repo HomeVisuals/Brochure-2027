@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#18191e">
+  <title>Homevisuals | Brochure 2027</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; color: #f3f1ed; background: #18191e; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: radial-gradient(ellipse at 50% 34%, #36363f 0%, #23242c 48%, #16171d 100%); }
+    button, a { color: inherit; }
+    button { font: inherit; cursor: pointer; }
+    button:disabled { opacity: .31; cursor: default; }
+    button:focus-visible, a:focus-visible { outline: 2px solid #e8ca91; outline-offset: 3px; }
+    header { display: flex; padding: 18px clamp(16px, 3vw, 40px); justify-content: space-between; align-items: center; gap: 12px; }
+    h1 { margin: 0; font-size: .86rem; font-weight: 600; letter-spacing: .015em; }
+    h1 span { color: #b7b6be; margin-left: .65em; font-weight: 400; }
+    .pdf { display: inline-flex; gap: 8px; align-items: center; padding: 7px 10px; text-decoration: none; font-size: .77rem; color: #e2e1e6; border: 1px solid #ffffff24; border-radius: 7px; white-space: nowrap; }
+    .pdf:hover { background: #ffffff12; }
+    svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+    main { position: relative; min-height: 0; }
+    .viewport { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; display: grid; place-items: center; padding: 20px max(50px, 5vw); }
+    .book { --page-width: 500px; --page-height: 353.5px; width: calc(2 * var(--page-width)); height: var(--page-height); position: relative; isolation: isolate; touch-action: pan-y pinch-zoom; user-select: none; }
+    .book.zoomed { margin: auto; grid-area: 1 / 1; }
+    .pages, canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .pages { display: flex; justify-content: center; }
+    .sheet { display: block; width: var(--page-width); height: var(--page-height); object-fit: contain; background: #fff; pointer-events: none; }
+    .pages:not(.spread) .sheet { box-shadow: 0 16px 38px #0008, 0 1px 5px #0006; }
+    .pages.spread { box-shadow: 0 16px 38px #0008, 0 1px 5px #0006; }
+    .pages.spread::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(50% - 13px); width: 26px; background: linear-gradient(90deg, transparent, #0001 34%, #0005 49%, #0003 52%, #0001 70%, transparent); pointer-events: none; }
+    .book.compact, .book.zoomed { width: var(--book-width); }
+    .book.compact:not(.zoomed) { width: var(--page-width); }
+    .book.turning .pages { visibility: hidden; }
+    canvas { inset: -28px 0 auto; height: calc(100% + 56px); pointer-events: none; }
+    .tool, .side { display: grid; place-items: center; border: 0; color: #f4f2ee; background: transparent; padding: 0; width: 40px; height: 40px; border-radius: 8px; }
+    .tool:hover:not(:disabled), .side:hover:not(:disabled) { background: #ffffff18; }
+    .side { position: absolute; top: 50%; translate: 0 -50%; border: 1px solid #ffffff27; background: #16171d85; width: 42px; height: 48px; }
+    .side.previous { left: clamp(8px, 2vw, 30px); }
+    .side.next { right: clamp(8px, 2vw, 30px); }
+    .side:disabled { visibility: hidden; }
+    footer { display: flex; justify-content: center; padding: 12px 12px max(16px, env(safe-area-inset-bottom)); }
+    .toolbar { display: flex; align-items: center; gap: 4px; background: #1c1d24e8; border: 1px solid #ffffff20; padding: 4px; border-radius: 11px; box-shadow: 0 6px 20px #0003; }
+    .separator { width: 1px; height: 19px; margin: 0 4px; background: #ffffff24; }
+    #counter { min-width: 80px; text-align: center; color: #e8e6e9; font-size: .79rem; font-variant-numeric: tabular-nums; }
+    dialog { background: #202127; color: inherit; border: 1px solid #ffffff29; border-radius: 13px; padding: 0; width: min(660px, calc(100vw - 28px)); max-height: min(70dvh, 640px); box-shadow: 0 20px 70px #0008; }
+    dialog::backdrop { background: #0a0a0db8; }
+    .dialog-header { position: sticky; top: 0; background: #202127; z-index: 1; padding: 8px 13px 8px 17px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ffffff20; }
+    h2 { margin: 0; font-size: 1rem; }
+    #thumbnails { padding: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 12px; }
+    .thumbnail { background: #30313b; color: inherit; padding: 5px; border: 1px solid transparent; border-radius: 6px; min-width: 0; }
+    .thumbnail[aria-current="page"] { border-color: #e8ca91; }
+    .thumbnail img { width: 100%; aspect-ratio: 1.4142; object-fit: contain; display: block; margin-bottom: 3px; background: #393a43; }
+    @media (max-width: 699px) {
+      header { padding: 13px 14px; }
+      .viewport { padding: 12px 14px; }
+      .side { display: none; }
+      footer { padding-top: 6px; }
+    }
+    @media (max-width: 355px) {
+      h1 span { margin-left: .35em; }
+      .tool { width: 34px; }
+      .toolbar { gap: 2px; }
+      .separator { margin: 0 1px; }
+      #counter { min-width: 69px; }
+    }
+  </style>
+</head>
+<body>
+  <svg aria-hidden="true" style="display:none" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx=".7"/><rect x="14" y="4" width="6" height="6" rx=".7"/><rect x="4" y="14" width="6" height="6" rx=".7"/><rect x="14" y="14" width="6" height="6" rx=".7"/></symbol>
+    <symbol id="zoom-in" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.75"/><path d="m15 15 5 5m-9.5-12v5M8 10.5h5"/></symbol>
+    <symbol id="zoom-out" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.75"/><path d="m15 15 5 5M8 10.5h5"/></symbol>
+    <symbol id="full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+    <symbol id="exit-full" viewBox="0 0 24 24"><path d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+  <header>
+    <h1>Homevisuals <span>Brochure 2027</span></h1>
+    <a class="pdf" href="Homevisuals-Brochure-2027.pdf" download aria-label="Download de brochure als PDF"><svg aria-hidden="true"><use href="#download"/></svg>PDF</a>
+  </header>
+  <main>
+    <div class="viewport">
+      <div class="book">
+        <div class="pages"><img class="sheet" src="pagina-01.webp" alt="Voorkant van de brochure"></div>
+        <canvas aria-hidden="true" hidden></canvas>
+      </div>
+    </div>
+    <button class="side previous" type="button" aria-label="Vorige pagina" disabled><svg aria-hidden="true"><use href="#left"/></svg></button>
+    <button class="side next" type="button" aria-label="Volgende pagina"><svg aria-hidden="true"><use href="#right"/></svg></button>
+  </main>
+  <footer>
+    <nav class="toolbar" aria-label="Brochure bedienen">
+      <button class="tool previous" type="button" aria-label="Vorige pagina" disabled><svg aria-hidden="true"><use href="#left"/></svg></button>
+      <span id="counter" role="status">1 / 44</span>
+      <button class="tool next" type="button" aria-label="Volgende pagina"><svg aria-hidden="true"><use href="#right"/></svg></button>
+      <span class="separator" aria-hidden="true"></span>
+      <button id="overview" class="tool" type="button" title="Paginaoverzicht" aria-label="Paginaoverzicht"><svg aria-hidden="true"><use href="#grid"/></svg></button>
+      <button id="zoom" class="tool" type="button" title="Inzoomen" aria-label="Inzoomen"><svg aria-hidden="true"><use href="#zoom-in"/></svg></button>
+      <button id="fullscreen" class="tool" type="button" title="Volledig scherm" aria-label="Volledig scherm" hidden><svg aria-hidden="true"><use href="#full"/></svg></button>
+    </nav>
+  </footer>
+  <dialog aria-labelledby="overview-title">
+    <div class="dialog-header">
+      <h2 id="overview-title">Paginaoverzicht</h2>
+      <form method="dialog"><button class="tool" aria-label="Sluiten"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
+    </div>
+    <div id="thumbnails"></div>
+  </dialog>
+  <script>
+    const pageCount = 44;
+    const canvasBleed = 28;
+    const compact = matchMedia('(max-width: 699px)');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const viewport = document.querySelector('.viewport');
+    const book = document.querySelector('.book');
+    const pages = document.querySelector('.pages');
+    const canvas = document.querySelector('canvas');
+    const context = canvas.getContext('2d');
+    const counter = document.querySelector('#counter');
+    const previousButtons = document.querySelectorAll('.previous');
+    const nextButtons = document.querySelectorAll('.next');
+    const dialog = document.querySelector('dialog');
+    const overview = document.querySelector('#overview');
+    const thumbnails = document.querySelector('#thumbnails');
+    const zoom = document.querySelector('#zoom');
+    const fullscreen = document.querySelector('#fullscreen');
+    const images = new Map();
+    const pageUrl = (page) => 'pagina-' + String(page).padStart(2, '0') + '.webp';
+
+    let currentPage = 1;
+    let visiblePages = [1];
+    let magnified = false;
+    let pageWidth = 0;
+    let pageHeight = 0;
+    let canvasWidth = 0;
+    let turn;
+    let pointer;
+
+    function pagesFor(page) {
+      if (compact.matches || page === 1 || page === pageCount) return [page];
+      const left = page - page % 2;
+      return [left, left + 1];
+    }
+
+    function imageFor(page) {
+      if (!images.has(page)) {
+        const image = new Image();
+        image.src = pageUrl(page);
+        images.set(page, image);
+      }
+      return images.get(page);
+    }
+
+    function layout() {
+      const narrow = compact.matches;
+      const style = getComputedStyle(viewport);
+      const availableWidth = viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const availableHeight = viewport.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const columns = narrow ? 1 : 2;
+      const fittedWidth = Math.min(availableWidth / columns, availableHeight * Math.SQRT2, 1120);
+      pageWidth = Math.max(1, Math.floor(fittedWidth * (magnified ? 1.8 : 1)));
+      pageHeight = pageWidth / Math.SQRT2;
+      canvasWidth = pageWidth * columns;
+      book.classList.toggle('compact', narrow);
+      book.classList.toggle('zoomed', magnified);
+      book.style.setProperty('--page-width', pageWidth + 'px');
+      book.style.setProperty('--page-height', pageHeight + 'px');
+      book.style.setProperty('--book-width', canvasWidth + 'px');
+      if (context) {
+        const ratio = Math.min(devicePixelRatio, 2);
+        canvas.width = Math.ceil(canvasWidth * ratio);
+        canvas.height = Math.ceil((pageHeight + 2 * canvasBleed) * ratio);
+        context.setTransform(ratio, 0, 0, ratio, 0, canvasBleed * ratio);
+      }
+    }
+
+    function show(page) {
+      currentPage = page;
+      visiblePages = pagesFor(page);
+      const [first, last] = [visiblePages[0], visiblePages.at(-1)];
+      pages.classList.toggle('spread', first !== last);
+      pages.replaceChildren(...visiblePages.map((number) => {
+        const sheet = imageFor(number).cloneNode();
+        sheet.className = 'sheet';
+        sheet.alt = number === 1 ? 'Voorkant van de brochure' :
+          number === pageCount ? 'Achterkant van de brochure' : 'Brochurepagina ' + number;
+        sheet.draggable = false;
+        return sheet;
+      }));
+      counter.textContent = (first === last ? first : first + '–' + last) + ' / ' + pageCount;
+      previousButtons.forEach((button) => { button.disabled = first === 1; });
+      nextButtons.forEach((button) => { button.disabled = last === pageCount; });
+      for (const neighbor of [first - 1, last + 1]) {
+        if (neighbor >= 1 && neighbor <= pageCount) pagesFor(neighbor).forEach(imageFor);
+      }
+    }
+
+    function targetFor(direction) {
+      return direction > 0 ? visiblePages.at(-1) + 1 : visiblePages[0] - 1;
+    }
+
+    function drawPage(number, x) {
+      if (!number) return;
+      const image = imageFor(number);
+      if (image.naturalWidth) context.drawImage(image, x, 0, pageWidth, pageHeight);
+    }
+
+    function drawTurn(model, progress) {
+      const { direction, from, to } = model;
+      const forward = direction > 0;
+      const narrow = compact.matches;
+      const initialSpine = from.length === 2 ? pageWidth : pageWidth * (forward ? .5 : 1.5);
+      const finalSpine = to.length === 2 ? pageWidth : pageWidth * (forward ? 1.5 : .5);
+      const hinge = narrow ? (forward ? 0 : pageWidth) : initialSpine + (finalSpine - initialSpine) * progress;
+
+      context.clearRect(0, -canvasBleed, canvasWidth, pageHeight + 2 * canvasBleed);
+      if (narrow) {
+        drawPage(to[0], 0);
+      } else {
+        const left = forward ? from : to;
+        const right = forward ? to : from;
+        if (left.length === 2) drawPage(left[0], hinge - pageWidth);
+        if (right.length === 2) drawPage(right[1], hinge);
+      }
+
+      // Project a curved paper surface one narrow strip at a time.
+      const segments = 48;
+      const bend = Math.sin(Math.PI * progress) * .85;
+      const angle = progress * Math.PI;
+      const segmentLength = pageWidth / segments;
+      const front = imageFor(forward ? from.at(-1) : from[0]);
+      const back = imageFor(forward ? to[0] : to.at(-1));
+      let x = 0;
+      let depth = 0;
+      const project = () => {
+        const scale = 1 + depth / (pageWidth * 6);
+        return { position: hinge + direction * x * scale, height: pageHeight * scale };
+      };
+      for (let strip = 0; strip < segments; strip++) {
+        const position = (strip + .5) / segments;
+        const slope = angle + bend * (position - .42);
+        const start = project();
+        x += Math.cos(slope) * segmentLength;
+        depth += Math.sin(slope) * segmentLength;
+        const end = project();
+        const isFront = Math.cos(slope) >= 0;
+        const texture = isFront ? front : back;
+        const mirrored = isFront ? !forward : forward;
+        const sourceStrip = mirrored ? segments - 1 - strip : strip;
+        const left = Math.min(start.position, end.position);
+        const width = Math.abs(start.position - end.position) + .65;
+        const height = (start.height + end.height) / 2;
+        const y = (pageHeight - height) / 2;
+        if (texture.naturalWidth) {
+          const sourceWidth = texture.naturalWidth / segments;
+          context.drawImage(texture, sourceStrip * sourceWidth, 0, sourceWidth, texture.naturalHeight, left, y, width, height);
+        } else {
+          context.fillStyle = '#ede9e0';
+          context.fillRect(left, y, width, height);
+        }
+        const shade = Math.sin(Math.PI * progress) * (.08 + .32 * Math.abs(Math.sin(slope)));
+        context.fillStyle = 'rgba(24,22,32,' + shade + ')';
+        context.fillRect(left, y, width, height);
+      }
+    }
+
+    function finishTurn(model, commit) {
+      if (turn !== model) return;
+      cancelAnimationFrame(model.frame);
+      if (commit) show(model.target);
+      canvas.hidden = true;
+      book.classList.remove('turning');
+      turn = undefined;
+    }
+
+    function startTurn(direction) {
+      const target = targetFor(direction);
+      if (turn || target < 1 || target > pageCount) return;
+      if (!context || reducedMotion.matches || magnified) {
+        show(target);
+        return;
+      }
+      turn = { direction, from: visiblePages, to: pagesFor(target), target, progress: 0 };
+      canvas.hidden = false;
+      book.classList.add('turning');
+      drawTurn(turn, 0);
+      return turn;
+    }
+
+    function animateTurn(model, commit) {
+      const start = model.progress;
+      const end = commit ? 1 : 0;
+      const duration = Math.max(140, 540 * Math.abs(end - start));
+      const origin = performance.now();
+
+      function frame(now) {
+        if (turn !== model) return;
+        const elapsed = Math.min(1, (now - origin) / duration);
+        const ease = elapsed * elapsed * (3 - 2 * elapsed);
+        model.progress = start + (end - start) * ease;
+        if (elapsed < 1) {
+          drawTurn(model, model.progress);
+          model.frame = requestAnimationFrame(frame);
+        } else {
+          finishTurn(model, commit);
+        }
+      }
+      model.frame = requestAnimationFrame(frame);
+    }
+
+    function step(direction) {
+      const model = startTurn(direction);
+      if (model) animateTurn(model, true);
+    }
+
+    function pointerDown(event) {
+      if (turn || magnified || !event.isPrimary || event.button !== 0) return;
+      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      book.setPointerCapture(event.pointerId);
+    }
+
+    function pointerMove(event) {
+      if (pointer?.id !== event.pointerId) return;
+      const x = event.clientX - pointer.x;
+      const y = event.clientY - pointer.y;
+      if (!pointer.direction && Math.abs(x) > 10 && Math.abs(x) > Math.abs(y) * 1.35) {
+        pointer.direction = x < 0 ? 1 : -1;
+        if (context && !reducedMotion.matches) pointer.model = startTurn(pointer.direction);
+      }
+      if (!pointer.model || pointer.model !== turn) return;
+      pointer.model.progress = Math.max(0, Math.min(.98, -x * pointer.direction / pageWidth));
+      drawTurn(pointer.model, pointer.model.progress);
+    }
+
+    function releasePointer(event) {
+      if (pointer?.id !== event.pointerId) return;
+      const { model, direction, x } = pointer;
+      pointer = undefined;
+      const commit = event.type === 'pointerup' && direction &&
+        Math.abs(event.clientX - x) >= Math.min(72, pageWidth * .25);
+      if (model) animateTurn(model, Boolean(commit));
+      else if (commit) step(direction);
+    }
+
+    function openOverview() {
+      if (!thumbnails.hasChildNodes()) {
+        for (let page = 1; page <= pageCount; page++) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'thumbnail';
+          button.dataset.page = page;
+          button.setAttribute('aria-label', 'Ga naar pagina ' + page);
+          const image = new Image();
+          image.alt = '';
+          image.loading = 'lazy';
+          image.src = pageUrl(page);
+          button.append(image, String(page));
+          thumbnails.append(button);
+        }
+      }
+      for (const thumbnail of thumbnails.children) {
+        if (visiblePages.includes(Number(thumbnail.dataset.page))) thumbnail.setAttribute('aria-current', 'page');
+        else thumbnail.removeAttribute('aria-current');
+      }
+      dialog.showModal();
+      thumbnails.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+    }
+
+    function setButtonIcon(button, icon, label) {
+      button.querySelector('use').setAttribute('href', '#' + icon);
+      button.setAttribute('aria-label', label);
+      button.title = label;
+    }
+
+    previousButtons.forEach((button) => button.addEventListener('click', () => step(-1)));
+    nextButtons.forEach((button) => button.addEventListener('click', () => step(1)));
+    book.addEventListener('pointerdown', pointerDown);
+    book.addEventListener('pointermove', pointerMove);
+    book.addEventListener('pointerup', releasePointer);
+    book.addEventListener('pointercancel', releasePointer);
+    overview.addEventListener('click', openOverview);
+    thumbnails.addEventListener('click', (event) => {
+      const thumbnail = event.target.closest('.thumbnail');
+      if (!thumbnail) return;
+      if (turn) finishTurn(turn, false);
+      show(Number(thumbnail.dataset.page));
+      dialog.close();
+    });
+    zoom.addEventListener('click', () => {
+      if (turn) finishTurn(turn, true);
+      magnified = !magnified;
+      layout();
+      viewport.scrollLeft = magnified ? (viewport.scrollWidth - viewport.clientWidth) / 2 : 0;
+      viewport.scrollTop = magnified ? (viewport.scrollHeight - viewport.clientHeight) / 2 : 0;
+      setButtonIcon(zoom, magnified ? 'zoom-out' : 'zoom-in', magnified ? 'Uitzoomen' : 'Inzoomen');
+    });
+    if (document.fullscreenEnabled) {
+      fullscreen.hidden = false;
+      fullscreen.addEventListener('click', async () => {
+        try {
+          if (document.fullscreenElement) await document.exitFullscreen();
+          else await document.documentElement.requestFullscreen();
+        } catch {
+          fullscreen.hidden = true;
+        }
+      });
+      document.addEventListener('fullscreenchange', () => {
+        setButtonIcon(fullscreen, document.fullscreenElement ? 'exit-full' : 'full',
+          document.fullscreenElement ? 'Volledig scherm sluiten' : 'Volledig scherm');
+      });
+    }
+    document.addEventListener('keydown', (event) => {
+      if (dialog.open || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key === 'ArrowLeft') step(-1);
+      if (event.key === 'ArrowRight') step(1);
+    });
+    compact.addEventListener('change', () => {
+      if (turn) finishTurn(turn, false);
+      show(currentPage);
+    });
+    new ResizeObserver(() => {
+      if (turn) finishTurn(turn, false);
+      layout();
+    }).observe(viewport);
+    layout();
+    show(1);
+  </script>
+</body>
+</html>
