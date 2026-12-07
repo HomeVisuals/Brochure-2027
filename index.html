@@ -36,7 +36,7 @@
     .book.corner-ready { cursor: grab; }
     .book.dragging { cursor: grabbing; }
     .pages.spread::before { content: ''; position: absolute; inset: 100% 3px auto; height: 4px; background: repeating-linear-gradient(#c0b9ad 0 1px, #eee8dd 1px 2px); border-radius: 0 0 3px 3px; z-index: -1; }
-    canvas { inset: calc(-1 * var(--fold-bleed)) 0 auto; height: calc(100% + 2 * var(--fold-bleed)); pointer-events: none; }
+    canvas { inset: calc(-1 * var(--fold-bleed)) 0 auto; height: calc(100% + 2 * var(--fold-bleed)); pointer-events: none; filter: drop-shadow(0 16px 19px #0007) drop-shadow(0 1px 3px #0005); }
     .tool, .side { display: grid; place-items: center; border: 0; color: #f4f2ee; background: transparent; padding: 0; width: 40px; height: 40px; border-radius: 8px; }
     .tool:hover:not(:disabled), .side:hover:not(:disabled) { background: #ffffff18; }
     .side { position: absolute; top: 50%; translate: 0 -50%; border: 1px solid #ffffff27; background: #16171d85; width: 42px; height: 48px; }
@@ -284,8 +284,19 @@
       } else {
         const left = forward ? from : to;
         const right = forward ? to : from;
-        if (left.length === 2) drawPage(left[0], hinge - pageWidth);
-        if (right.length === 2) drawPage(right[1], hinge);
+        const hasLeftStack = left.length === 2;
+        const hasRightStack = right.length === 2;
+        if (hasLeftStack || hasRightStack) {
+          const start = hasLeftStack ? hinge - pageWidth : hinge;
+          const width = pageWidth * (hasLeftStack && hasRightStack ? 2 : 1);
+          // Keep the edge of the paper stack beneath the moving sheet.
+          for (let layer = 0; layer < 4; layer++) {
+            context.fillStyle = layer % 2 === 0 ? '#eee8dd' : '#c0b9ad';
+            context.fillRect(start + 3, pageHeight + layer, width - 6, 1);
+          }
+        }
+        if (hasLeftStack) drawPage(left[0], hinge - pageWidth);
+        if (hasRightStack) drawPage(right[1], hinge);
       }
 
       context.save();
@@ -320,6 +331,22 @@
           context.fillStyle = crease;
           context.fillRect(0, 0, pageWidth, pageHeight);
         }
+        context.restore();
+      }
+
+      const openness = (from.length === 2 ? 1 - progress : 0) + (to.length === 2 ? progress : 0);
+      if (!narrow && openness > 0) {
+        context.save();
+        context.globalAlpha = openness;
+        const spine = context.createLinearGradient(-13, 0, 13, 0);
+        spine.addColorStop(0, '#0000');
+        spine.addColorStop(.34, '#0001');
+        spine.addColorStop(.49, '#0005');
+        spine.addColorStop(.53, '#0003');
+        spine.addColorStop(.70, '#0001');
+        spine.addColorStop(1, '#0000');
+        context.fillStyle = spine;
+        context.fillRect(-13, 0, 26, pageHeight);
         context.restore();
       }
 
