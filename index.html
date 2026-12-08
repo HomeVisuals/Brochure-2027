@@ -10,7 +10,7 @@
     :root { color-scheme: dark; font-family: system-ui, sans-serif; color: #f3f1ed; background: #18191e; }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: radial-gradient(ellipse at 50% 34%, #36363f 0%, #23242c 48%, #16171d 100%); }
+    body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: radial-gradient(ellipse at 50% 34%, #36363f 0%, #23242c 48%, #16171d 100%); -webkit-user-select: none; user-select: none; }
     button, a { color: inherit; }
     button { font: inherit; cursor: pointer; }
     button:disabled { opacity: .31; cursor: default; }
@@ -23,7 +23,7 @@
     svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
     main { position: relative; min-height: 0; }
     .viewport { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; display: grid; place-items: center; padding: 20px max(50px, 5vw); }
-    .book { --page-width: 500px; --page-height: 353.5px; width: calc(2 * var(--page-width)); height: var(--page-height); position: relative; isolation: isolate; touch-action: pan-y pinch-zoom; user-select: none; }
+    .book { --page-width: 500px; --page-height: 353.5px; width: calc(2 * var(--page-width)); height: var(--page-height); position: relative; isolation: isolate; touch-action: pan-y pinch-zoom; }
     .book.zoomed { margin: auto; grid-area: 1 / 1; }
     .pages, canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
     .pages { display: flex; justify-content: center; }
@@ -506,6 +506,7 @@
 
     function pointerDown(event) {
       if (magnified || !event.isPrimary || event.button !== 0 || (turn && turn.mode !== 'hover')) return;
+      if (event.pointerType === 'mouse') event.preventDefault();
       const corner = cornerAt(event);
       if (turn?.mode === 'hover') finishTurn(turn, false);
       pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, corner };
