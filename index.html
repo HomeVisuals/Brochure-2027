@@ -28,6 +28,14 @@
     .pages, canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
     .pages { display: flex; justify-content: center; }
     .sheet { display: block; width: var(--page-width); height: var(--page-height); object-fit: contain; background: #fff; pointer-events: none; }
+    .sheet-with-video { position: relative; flex: 0 0 var(--page-width); }
+    .video-hotspot { position: absolute; z-index: 1; left: var(--video-x); top: var(--video-y); translate: -50% -50%; width: max(44px, var(--video-w)); height: max(44px, var(--video-h)); border: 0; border-radius: 5px; background: transparent; padding: 0; }
+    .video-hotspot:hover { box-shadow: inset 0 0 0 2px #344c60; background: #344c6014; }
+    #video-dialog { width: min(940px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
+    #video-dialog.portrait { width: min(440px, calc(100vw - 24px), calc(56.25dvh - 35px)); min-width: min(220px, calc(100vw - 24px)); }
+    #brochure-video { display: block; width: 100%; max-height: calc(100dvh - 82px); aspect-ratio: 16 / 9; background: #121317; object-fit: contain; }
+    #video-dialog.portrait #brochure-video { aspect-ratio: 9 / 16; }
+    #video-error { margin: 0; padding: 14px; font-size: .9rem; }
     .pages:not(.spread) .sheet { box-shadow: 0 16px 38px #0008, 0 1px 5px #0006; }
     .pages.spread { box-shadow: 0 16px 38px #0008, 0 1px 5px #0006; }
     .pages.spread::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(50% - 13px); width: 26px; background: linear-gradient(90deg, transparent, #0001 34%, #0005 49%, #0003 52%, #0001 70%, transparent); pointer-events: none; }
@@ -115,6 +123,14 @@
     </div>
     <div id="thumbnails"></div>
   </dialog>
+  <dialog id="video-dialog" aria-labelledby="video-title">
+    <div class="dialog-header">
+      <h2 id="video-title"></h2>
+      <form method="dialog"><button class="tool" aria-label="Video sluiten"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
+    </div>
+    <video id="brochure-video" controls playsinline preload="none" aria-labelledby="video-title"></video>
+    <p id="video-error" role="status" hidden>De video kan op dit moment niet worden afgespeeld.</p>
+  </dialog>
   <script>
     const pageCount = 44;
     const compact = matchMedia('(max-width: 699px)');
@@ -132,6 +148,14 @@
     const thumbnails = document.querySelector('#thumbnails');
     const zoom = document.querySelector('#zoom');
     const fullscreen = document.querySelector('#fullscreen');
+    const videoDialog = document.querySelector('#video-dialog');
+    const videoTitle = document.querySelector('#video-title');
+    const video = document.querySelector('#brochure-video');
+    const videoError = document.querySelector('#video-error');
+    const videoPages = {
+      14: { title: 'Woningvideo', file: 'woningvideo.mp4', x: '88%', y: '51.7%', width: '10.6%', height: '9.3%' },
+      15: { title: 'Woningreel', file: 'woningreel.mp4', x: '9%', y: '78%', width: '5.8%', height: '12.8%', portrait: true },
+    };
     const images = new Map();
     const brochureFolder = 'Homevisuals-Flipbook-2027/';
     const currentFolder = new URL('.', location.href);
@@ -191,6 +215,17 @@
       }
     }
 
+    function openVideo(item) {
+      videoTitle.textContent = item.title;
+      videoDialog.classList.toggle('portrait', Boolean(item.portrait));
+      videoError.hidden = true;
+      video.src = new URL(item.file, assetFolder).href;
+      videoDialog.showModal();
+      video.play().catch(() => {
+        if (videoDialog.open && video.error) videoError.hidden = false;
+      });
+    }
+
     function show(page) {
       currentPage = page;
       visiblePages = pagesFor(page);
@@ -202,7 +237,24 @@
         sheet.alt = number === 1 ? 'Voorkant van de brochure' :
           number === pageCount ? 'Achterkant van de brochure' : 'Brochurepagina ' + number;
         sheet.draggable = false;
-        return sheet;
+        const item = videoPages[number];
+        if (!item) return sheet;
+
+        const frame = document.createElement('div');
+        frame.className = 'sheet-with-video';
+        const play = document.createElement('button');
+        play.type = 'button';
+        play.className = 'video-hotspot';
+        play.setAttribute('aria-label', item.title + ' afspelen');
+        play.title = item.title + ' afspelen';
+        play.style.setProperty('--video-x', item.x);
+        play.style.setProperty('--video-y', item.y);
+        play.style.setProperty('--video-w', item.width);
+        play.style.setProperty('--video-h', item.height);
+        play.addEventListener('pointerdown', (event) => event.stopPropagation());
+        play.addEventListener('click', () => openVideo(item));
+        frame.append(sheet, play);
+        return frame;
       }));
       counter.textContent = (first === last ? first : first + '–' + last) + ' / ' + pageCount;
       previousButtons.forEach((button) => { button.disabled = first === 1; });
@@ -467,7 +519,7 @@
     function pointerMove(event) {
       if (!pointer) {
         if (magnified || reducedMotion.matches || event.pointerType !== 'mouse') return;
-        const corner = cornerAt(event);
+        const corner = event.target?.closest('.video-hotspot') ? undefined : cornerAt(event);
         if (turn?.mode === 'hover' && (!corner || corner.direction !== turn.direction || corner.top !== turn.top)) {
           finishTurn(turn, false);
         }
@@ -555,6 +607,14 @@
     book.addEventListener('pointerleave', () => {
       if (turn?.mode === 'hover') finishTurn(turn, false);
     });
+    video.addEventListener('error', () => {
+      if (videoDialog.open) videoError.hidden = false;
+    });
+    videoDialog.addEventListener('close', () => {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    });
     overview.addEventListener('click', openOverview);
     thumbnails.addEventListener('click', (event) => {
       const thumbnail = event.target.closest('.thumbnail');
@@ -587,7 +647,7 @@
       });
     }
     document.addEventListener('keydown', (event) => {
-      if (dialog.open || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (dialog.open || videoDialog.open || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (event.key === 'ArrowLeft') step(-1);
       if (event.key === 'ArrowRight') step(1);
     });
@@ -604,3 +664,4 @@
   </script>
 </body>
 </html>
+
